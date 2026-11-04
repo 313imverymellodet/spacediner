@@ -281,10 +281,11 @@ public class Game : MonoBehaviour
     // Leaving the app (home, app switch, a call): save now, since Android may kill a background app without warning.
     // The Play build also pauses, and coming back after a while pays offline earnings just like a cold start.
     bool away;
+    float systemPromptUntil;
     void Leave()
     {
         Persist();
-        if (!Mobile.Native) return;
+        if (!Mobile.Native || Time.unscaledTime < systemPromptUntil) return;   // iOS's permission prompt takes focus too: that's not leaving
         away = true;
         ScheduleReminders();
         if (UI.I && !Ads.Showing) UI.I.Pause();   // a rewarded video takes focus too: that's not leaving
@@ -319,14 +320,23 @@ public class Game : MonoBehaviour
         double secs = Math.Min(away, 3 * 3600);
         double amount = Math.Floor(Save.rate * secs * 0.35);
         if (amount < 5) return false;
+        offlineOwed += amount; offlineAway += away;
+        return true;
+    }
+
+    // Opened from Update once nothing else is up: Modal would close (and lose) a daily card or an earlier welcome-back.
+    double offlineOwed, offlineAway;
+    void ShowOffline()
+    {
+        double amount = offlineOwed, away = offlineAway;
+        offlineOwed = offlineAway = 0;
         string span = away >= 3600 ? (away / 3600).ToString("0.#") + "h" : Math.Round(away / 60) + " min";
         string body = "Your diner kept cooking for " + span + ".\nYou earned " + Kit.Money(amount) + "!";
         if (WebBridge.AdsAvailable)
-            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true),
-                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => WebBridge.I.ShowRewarded(ok => { AddMoney(ok ? amount * 2 : amount, true); if (ok) WebBridge.Event("ad_offline2x"); }));
+            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true),
+                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => WebBridge.I.ShowRewarded(ok => { AddMoney(ok ? amount * 2 : amount, true, true); if (ok) WebBridge.Event("ad_offline2x"); }));
         else
-            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true));
-        return true;
+            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true));
     }
 
     // ======================================================================
@@ -334,7 +344,7 @@ public class Game : MonoBehaviour
     // Missing a day starts the streak over; after day 7 it starts again at day 1.
     static readonly int[] DailyMinutes = { 3, 4, 5, 6, 8, 10, 15 };
     const float DailyBoostSecs = 300f;
-    bool dailyShown;
+    int dailyShownOn;   // the day the card last opened, so an app left in memory overnight still offers the next one
     static int Today => (int)(DateTime.Now.Date - new DateTime(2000, 1, 1)).TotalDays;
     bool DailyForced => Dev && Application.absoluteURL.Contains("daily=1");   // local dev builds: preview the card
     public bool DailyReady => DailyForced || Save.tut >= (int)TutStep.Done && Today > Save.dailyDay;
@@ -361,13 +371,17 @@ public class Game : MonoBehaviour
         bool first = Save.dailyDay == 0;
         Save.dailyDay = Today; Save.dailyStreak = slot;
         double amount = DailyAmount(slot) * mult;
-        AddMoney(amount, true);
+        AddMoney(amount, true, true);
         if (slot == 6) BoostLeft = Mathf.Max(BoostLeft, DailyBoostSecs);
         Sfx.I.Quest();
         UI.I.Celebrate("DAY " + (slot + 1) + " REWARD", "+" + Kit.Money(amount), slot == 6 ? "Streak complete! 2X cash for 5 minutes" : "Come back tomorrow for day " + (slot + 2), Kit.Hex("#FFC93C"));
         WebBridge.Event("daily_" + (slot + 1));
         Persist();
-        if (first) Mobile.RequestNotifications();   // asked once, right after the first reward, so the reminders make sense
+        if (first)   // asked once, right after the first reward, so the reminders make sense
+        {
+            systemPromptUntil = Time.unscaledTime + 3f;
+            Mobile.RequestNotifications();
+        }
     }
 
     // Local reminders: a full register when offline earnings hit their 3-hour cap, and the next daily reward.
@@ -385,10 +399,11 @@ public class Game : MonoBehaviour
 
     // ======================================================================
     // Economy
-    public void AddMoney(double v, bool earned)
+    // lumpSum (offline pay, daily reward): counted as earned, but left out of the income rate that sizes the next payouts
+    public void AddMoney(double v, bool earned, bool lumpSum = false)
     {
         Save.money = Math.Max(0, Save.money + v);
-        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; earnedThisSecond += v; UI.I.PunchMoney(); }
+        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; if (!lumpSum) earnedThisSecond += v; UI.I.PunchMoney(); }
         dirty = true;
     }
 
@@ -1138,7 +1153,8 @@ public class Game : MonoBehaviour
         if (BoostLeft > 0) BoostLeft = Mathf.Max(0, BoostLeft - dt);
         else boostCooldown -= dt;
         UpdateRush(dt);
-        if (!dailyShown && DailyReady && !UI.I.Blocking && !launching) { dailyShown = true; OpenDaily(); }
+        if (offlineOwed > 0 && !UI.I.Blocking && !launching) ShowOffline();
+        if (dailyShownOn != Today && DailyReady && !UI.I.Blocking && !launching) { dailyShownOn = Today; OpenDaily(); }
         UpdateQuest();
 
         AdaptQuality();

@@ -400,6 +400,7 @@ public class Pad : MonoBehaviour
         Zone.Progress = (float)(Paid / Cost);
         if (Tag != null) { Tag.Set(Label, Kit.Money(Math.Ceiling(Cost - Paid))); Tag.Progress = (float)(Paid / Cost); }
         if (!Zone.PlayerIn) { stay = 0; return; }
+        if (UI.I.Blocking) return;   // never spend behind the title, a card or the pause menu
         stay += Time.deltaTime;
         if (stay < 0.25f || Game.I.Money < 1) return;
 
@@ -434,6 +435,7 @@ public class Terminal : MonoBehaviour
     {
         if (Zone.PlayerIn)
         {
+            if (UI.I.Blocking) return;   // opening the panel would close a welcome-back or daily card
             stay += Time.deltaTime;
             if (stay > 0.35f && !opened) { opened = true; UI.I.OpenUpgrades(); }
         }
