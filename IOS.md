@@ -1,20 +1,20 @@
-# Publishing Space Diner on the App Store
+# Publishing Milky Space Diner on the App Store
 
-The iOS app is the same game as the Android one: AdMob rewarded **2× cash** and **2× offline earnings** (after Google's consent form and Apple's tracking prompt), a one-time **Remove Ads** pass with a **Restore** button on the pause screen, pause when you leave the app, offline earnings when you come back, haptics and the iOS share sheet. Unity on Windows exports an Xcode project; a Mac signs, archives and uploads it.
+The iOS app is the same game as the Android one: AdMob rewarded **2× cash** and **2× offline earnings** (after Google's consent form and Apple's tracking prompt), a one-time **Remove Ads** pass (NO ADS on the title and pause screens, with **Restore** in Settings and on the pause screen), pause when you leave the app, offline earnings when you come back, haptics and the iOS share sheet. Unity on Windows exports an Xcode project; a Mac signs, archives and uploads it.
 
 | | |
 |---|---|
-| App name | Space Diner |
+| App name | Milky Space Diner |
 | Bundle ID | `com.mellovibes.spacediner` (permanent once uploaded) |
-| Minimum iOS | 15.0, iPhone and iPad (portrait, full screen) |
+| Minimum iOS | 15.0, iPhone only (portrait, full screen; iPads run it in iPhone mode) |
 | In-app purchase | `remove_ads`, non-consumable, $2.99 |
 
 ## 1. One-time Apple setup
 
 1. **developer.apple.com → Certificates, IDs & Profiles → Identifiers → +** → App IDs → App → Bundle ID (explicit) `com.mellovibes.spacediner`. Leave capabilities at the defaults (In-App Purchase is on by default).
-2. **App Store Connect → Apps → + New App**: iOS, name `Space Diner`, the bundle ID above, SKU `spacediner`.
+2. **App Store Connect → Apps → + New App**: iOS, name `Milky Space Diner`, the bundle ID above, SKU `spacediner`.
 3. In the app: **Monetization → In-App Purchases → +** → Non-Consumable, reference name `Remove Ads`, product ID `remove_ads`, price $2.99, display name "Remove Ads", description "Get every reward instantly, no videos.", plus a review screenshot of the pause screen's NO ADS button. Sign the **Paid Apps agreement** (Business) first, or the product never loads.
-4. **AdMob → Apps → Add app → iOS** (not listed yet) → name Space Diner → add a **Rewarded** ad unit. Paste the iOS app ID and unit ID into `IosAppId` / `IosRewardedId` in `unity/Assets/Scripts/Ads.cs` (they're Google's test IDs until then, and the export refuses them without `-testAds`).
+4. **AdMob → Apps → Add app → iOS** (not listed yet) → name Milky Space Diner → add a **Rewarded** ad unit. Paste the iOS app ID and unit ID into `IosAppId` / `IosRewardedId` in `unity/Assets/Scripts/Ads.cs` (they're Google's test IDs until then, and the export refuses them without `-testAds`).
 5. Your **Team ID** (developer.apple.com → Membership, 10 characters) goes in `MV_APPLE_TEAM` so the export turns on automatic signing. It isn't secret.
 6. **RevenueCat** (this game buys and restores through it, with the `appl_…` key in `Ads.cs`). Without these, NO ADS and RESTORE show a "Purchase failed" / "Restore failed" alert with RevenueCat's error code:
    1. **App Store Connect → Users and Access → Integrations → In-App Purchase → +**: generate a key and download the `.p8` (once only; keep it out of git). Note its **Key ID** and the **Issuer ID** shown above the list.
@@ -56,17 +56,17 @@ In Xcode:
 
 ## 4. Check on an iPhone (TestFlight)
 
-The camera keeps the chef on screen; nothing sits under the notch or the home bar; **II** pauses and switching apps pauses; haptics and **Share my diner** work; "Allow tracking?" shows once on first launch (after Google's consent form in the EEA/UK); **AD: 2X CASH** plays a video and starts the boost; leaving for 3+ minutes brings a WELCOME BACK payout; NO ADS (pause screen) buys the pass with a Sandbox account and RESTORE brings it back after reinstalling. Progress saves on the phone; quitting from the app switcher loses nothing.
+The camera keeps the chef on screen; nothing sits under the notch or the home bar; the gear icon pauses and switching apps pauses; haptics and **Share my diner** work; "Allow tracking?" shows once on first launch (after Google's consent form in the EEA/UK); **AD: 2X CASH** plays a video and starts the boost; leaving for 90+ seconds brings a WELCOME BACK payout; NO ADS (title or pause screen) buys the pass with a Sandbox account and RESTORE brings it back after reinstalling. Progress saves on the phone; quitting from the app switcher loses nothing.
 
 ## 5. App Store Connect before review
 
 | Section | Answer |
 |---|---|
 | Privacy Policy URL | `https://play.mellovibes.io/privacy` |
-| App Privacy → Data collection | **Yes**. Collected by the AdMob SDK: **Identifiers → Device ID**, **Location → Coarse location**, **Usage data → Advertising data, Product interaction**, **Diagnostics → Crash data, Performance data**. Purposes: Third-party advertising, Analytics. **Linked to the user: No. Used for tracking: Yes** (Device ID, Advertising data) |
+| App Privacy → Data collection | **Yes**: use the table in `store/app-store.md` |
 | Age rating | **4+** is likely (no violence, no mature themes); declare in-app purchases and that the app shows ads |
 | Category | Games → Simulation (secondary: Casual) |
-| Screenshots | 6.9" iPhone (1320×2868) and 13" iPad (2064×2752) are required; capture from TestFlight on device or the simulator (the 1080×1920 Play screenshots in `store/` don't fit these sizes) |
+| Screenshots | `store/app-store/iphone-6.3` and `iphone-6.9`. No iPad screenshots: 1.0 is iPhone only |
 | Export compliance | Answered in the build (`ITSAppUsesNonExemptEncryption = NO`) |
 
 Then **Add for Review** with the build, the `remove_ads` in-app purchase attached to the version, and submit. After approval, link the app in AdMob (**Apps → app → Add store**) so full ad serving starts.

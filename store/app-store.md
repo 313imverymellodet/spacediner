@@ -19,7 +19,7 @@ Grill, serve, launch to Mars!
 
 **Privacy Policy URL:** https://play.mellovibes.io/privacy
 
-**Content rights:** Does not contain, show or access third-party content. (Kenney's 3D models and sounds are CC0; the music was generated for this game.)
+**Content rights:** Contains third-party content, with the rights to use it: Kenney's 3D models and sounds (CC0), the Lilita One font (SIL Open Font License), ads through AdMob, and music generated with ElevenLabs Music through Everygen. Check Everygen's commercial terms first: see `unity/Assets/Resources/Audio/LICENSE.txt`.
 
 ## Version 1.0
 
@@ -88,7 +88,7 @@ Welcome to Milky Space Diner! Daily rewards, a new lounge-jazz soundtrack and a 
 2. Grill it, stack it, serve the queue
 3. Fling food in zero-G for big tips
 4. Claim a reward every day
-5. Hire alien staff and launch to Mars
+5. Launch to Mars for a whole new menu
 
 ## App Review information
 **Notes for the reviewer:**
@@ -100,22 +100,27 @@ In-app purchase: "Remove Ads" (remove_ads, non-consumable) is offered on the tit
 Ads: optional rewarded videos only (2X CASH, doubling offline earnings and the daily reward). No ad ever plays without the player tapping a button. Apple's App Tracking Transparency prompt is shown once at first launch, after Google's consent form where it applies.
 
 Notifications: the game asks for notification permission only after the player claims their first daily reward, and only schedules local reminders (no push server).
+
+Privacy policy: PRIVACY POLICY in Settings on the title screen and in the pause menu.
 ```
 **Sign-in required:** No
 
 ## Age rating answers (expect 4+)
 Cartoon or fantasy violence: None · Realistic violence: None · Sexual content or nudity: None · Profanity or crude humor: None · Alcohol, tobacco or drugs: None · Mature or suggestive themes: None · Horror or fear themes: None · Simulated gambling: None · Contests: None · Unrestricted web access: No · Medical or treatment information: No · User-generated content / messaging: No · In-app purchases: Yes · Advertising: Yes (rewarded, player-initiated)
 
-## App Privacy answers (from IOS.md)
-Data collection: **Yes**, by the AdMob SDK and RevenueCat:
+## App Privacy answers
+Data collection: **Yes**. These come from the privacy manifests in the build (Google Mobile Ads, Google's consent form and RevenueCat). Check them against the manifests when an SDK is updated. RevenueCat also receives AdMob's ad revenue events.
+
 | Data type | Used for | Linked to user | Used for tracking |
 |---|---|---|---|
-| Identifiers → Device ID | Third-party advertising, Analytics | No | Yes |
-| Location → Coarse location | Third-party advertising | No | No |
-| Usage data → Advertising data | Third-party advertising | No | Yes |
-| Usage data → Product interaction | Analytics | No | No |
+| Identifiers → Device ID | Third-party advertising, Developer's advertising, Analytics | Yes | Yes |
+| Location → Coarse location | Third-party advertising, Developer's advertising, Analytics, App functionality | Yes | No |
+| Usage data → Advertising data | Third-party advertising, Developer's advertising, Analytics | Yes | No |
+| Usage data → Product interaction | Third-party advertising, Developer's advertising, Analytics, App functionality | Yes | No |
 | Purchases → Purchase history | App functionality (restoring NO ADS) | No | No |
-| Diagnostics → Crash data, Performance data | Analytics | No | No |
+| Diagnostics → Crash data | Analytics | No | No |
+| Diagnostics → Performance data | Third-party advertising, Developer's advertising, Analytics, App functionality | No | No |
+| Diagnostics → Other diagnostic data | Third-party advertising, Developer's advertising, Analytics | No | No |
 
 ## In-app purchase to attach to the version
 `remove_ads`, non-consumable, $2.99, display name "Remove Ads", description "Get every reward instantly, no videos." Add it under the version's **In-App Purchases** section before submitting, with its review screenshot (the title screen's NO ADS button works).
