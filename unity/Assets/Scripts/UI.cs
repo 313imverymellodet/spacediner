@@ -571,7 +571,7 @@ public partial class UI : MonoBehaviour
 
     // ---------------- pause (Play build: HUD button, Android back, leaving the app) ----------------
     RectTransform pauseUI; Text pauseVibe, pauseSound, removeAdsText;
-    Button removeAdsBtn, restoreBtn, privacyBtn;
+    Button removeAdsBtn, restoreBtn, policyBtn, privacyBtn;
     Action modalBack;
     public bool Paused { get; private set; }
 
@@ -620,9 +620,10 @@ public partial class UI : MonoBehaviour
         // phone builds: the Remove Ads pass, App Store restore, and Google's consent form where the law requires a way back to it
         removeAdsBtn = Button(ps, "", new Vector2(.5f, .5f), new Vector2(0, -300), new Vector2(360, 100), new Color(1, 1, 1, 0.12f), Gold, Ads.BuyRemoveAds, out removeAdsText);
         restoreBtn = Button(ps, "RESTORE", new Vector2(.5f, .5f), new Vector2(0, -300), new Vector2(230, 100), new Color(1, 1, 1, 0.12f), Soft, Ads.RestorePurchases, out var restoreText);
-        privacyBtn = Button(ps, "PRIVACY", new Vector2(.5f, .5f), new Vector2(0, -300), new Vector2(230, 100), new Color(1, 1, 1, 0.12f), Soft, Ads.ShowPrivacyOptions, out var privacyText);
-        removeAdsText.fontSize = restoreText.fontSize = privacyText.fontSize = 30;
-        if (Application.platform == RuntimePlatform.Android) Txt(ps, "Press back again to leave the game", 28, new Vector2(.5f, .5f), new Vector2(0, -440), Soft, TextAnchor.MiddleCenter, 900);
+        privacyBtn = Button(ps, "AD CHOICES", new Vector2(.5f, .5f), new Vector2(0, -300), new Vector2(230, 100), new Color(1, 1, 1, 0.12f), Soft, Ads.ShowPrivacyOptions, out var privacyText);
+        policyBtn = Button(ps, "PRIVACY POLICY", new Vector2(.5f, .5f), new Vector2(0, -420), new Vector2(360, 90), new Color(1, 1, 1, 0.12f), Soft, Ads.OpenPrivacyPolicy, out var policyText);
+        removeAdsText.fontSize = restoreText.fontSize = privacyText.fontSize = policyText.fontSize = 30;
+        if (Application.platform == RuntimePlatform.Android) Txt(ps, "Press back again to leave the game", 28, new Vector2(.5f, .5f), new Vector2(0, -530), Soft, TextAnchor.MiddleCenter, 900);
         pauseUI.gameObject.SetActive(false);
     }
 
@@ -635,6 +636,7 @@ public partial class UI : MonoBehaviour
         removeAdsText.text = "NO ADS  ·  " + Ads.RemoveAdsPrice;
         restoreBtn.gameObject.SetActive(Mobile.Native && Ads.ShowRestoreButton);
         privacyBtn.gameObject.SetActive(Mobile.Native && Ads.PrivacyOptionsRequired);
+        policyBtn.gameObject.SetActive(Mobile.Native);
         // spread whichever of NO ADS / RESTORE / PRIVACY are showing across one row
         var row = new[] { removeAdsBtn, restoreBtn, privacyBtn }.Where(b => b.gameObject.activeSelf).ToArray();
         float x = -(row.Sum(b => ((RectTransform)b.transform).sizeDelta.x) + 20 * (row.Length - 1)) / 2;
