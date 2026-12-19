@@ -27,6 +27,8 @@ You run a burger joint on the Moon. Grill the food, carry stacks of it to the co
 - **Onboarding and retention:**
   - a guided tutorial with a pointer arrow that clamps to the screen edge when the target is off-screen
   - offline earnings of up to 3 hours
+  - a DAILY button (`GameDaily.cs`, `UIMissions.cs`): three missions a day plus a bonus for all three, a space parcel every 5 minutes of play, and a rescue for one missed day of the 7-day reward
+  - house rules for rewards: every amount is on the card before the tap, a video only follows a tap, no random prizes, and nothing depends on what a player spends
   - autosave to IndexedDB
 - **Audio:** fully procedural sound effects and a lo-fi music loop. There are no audio files.
 - **Size:** about 4.8 MB total, using a 4 MB Brotli WebGL build.

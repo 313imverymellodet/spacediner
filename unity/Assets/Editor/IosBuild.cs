@@ -19,7 +19,7 @@ public static class IosBuild
     const string BundleId = "com.mellovibes.spacediner";
     const string Product = "Milky Space Diner";
     const string FileName = "spacediner";
-    const string Version = "1.0.0";
+    const string Version = "1.0.1";
     static void PrepareScene() => DinerBuild.Setup();
 
     [MenuItem("iOS/Export Xcode project")]

@@ -16,7 +16,7 @@ public static class AndroidBuild
     const string PackageId = "com.mellovibes.spacediner";
     const string Product = "Space Diner";
     const string FileName = "spacediner";
-    const string Version = "1.0.0";
+    const string Version = "1.0.1";
     static readonly Color32 SplashBg = new Color32(16, 22, 58, 255);
     static void PrepareScene() => DinerBuild.Setup();
 

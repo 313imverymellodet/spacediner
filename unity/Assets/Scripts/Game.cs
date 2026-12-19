@@ -32,11 +32,17 @@ public class SaveData
     public float boostLeft, boostCd = -1f, rushLeft;
     public float px, pz; public bool hasPos;
     // daily reward: the local day it was last claimed (days since 2000-01-01, 0 = never) and that day's slot 0-6
-    public int dailyDay, dailyStreak;
+    public int dailyDay, dailyStreak, streakSaved;   // streakSaved: the day a missed day was rescued
+    // daily missions: the day they were dealt, then one entry per mission
+    public int mDay; public bool mBonus;
+    public List<int> mKind = new List<int>();
+    public List<double> mGoal = new List<double>(), mProg = new List<double>();
+    public List<bool> mClaimed = new List<bool>();
+    public int videos, offerVideos, offerDay;   // videos watched by choice, and when NO ADS was last offered
 }
 
 // SPACE DINER — build and run a burger joint on the Moon, then launch to Mars and beyond.
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
     public static Game I;
 
@@ -300,7 +306,7 @@ public class Game : MonoBehaviour
 
     public string ShareText() =>
         "My diner on " + PlanetName + " makes " + Kit.Money(Math.Max(0, IncomePerMin)) + " a minute in Milky Space Diner! " +
-        (Application.platform == RuntimePlatform.IPhonePlayer ? "https://spacediner.vercel.app" : "https://play.google.com/store/apps/details?id=com.mellovibes.spacediner");
+        (Application.platform == RuntimePlatform.IPhonePlayer ? "https://apps.apple.com/app/id6827754138" : "https://play.google.com/store/apps/details?id=com.mellovibes.spacediner");
 
     public void SavePad(string id, double paid)
     {
@@ -334,7 +340,7 @@ public class Game : MonoBehaviour
         string body = "Your diner kept cooking for " + span + ".\nYou earned " + Kit.Money(amount) + "!";
         if (WebBridge.AdsAvailable)
             UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true),
-                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => WebBridge.I.ShowRewarded(ok => { AddMoney(ok ? amount * 2 : amount, true, true); if (ok) WebBridge.Event("ad_offline2x"); }));
+                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => Rewarded("ad_offline2x", ok => { AddMoney(ok ? amount * 2 : amount, true, true); }));
         else
             UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true));
     }
@@ -350,7 +356,7 @@ public class Game : MonoBehaviour
     public bool DailyReady => DailyForced || Save.tut >= (int)TutStep.Done && Today > Save.dailyDay;
     int DailySlot => SlotOn(Today);
     // the streak slot a claim on that day would get: the next one if the last claim was the day before, else day 1
-    int SlotOn(int day) => Save.dailyDay > 0 && day - Save.dailyDay == 1 ? (Save.dailyStreak + 1) % 7 : 0;
+    int SlotOn(int day) => Save.dailyDay > 0 && (day - Save.dailyDay == 1 || day - Save.dailyDay == 2 && Save.streakSaved == day) ? (Save.dailyStreak + 1) % 7 : 0;
 
     double DailyAmount(int slot) => Math.Round(Math.Max(60 * PlanetMult * (slot + 1), IncomePerMin * DailyMinutes[slot]));
 
@@ -361,7 +367,7 @@ public class Game : MonoBehaviour
         for (int i = 0; i < 7; i++) amounts[i] = DailyAmount(i);
         UI.I.OpenDaily(slot, amounts, "+ " + Mathf.RoundToInt(DailyBoostSecs / 60) + " MIN OF 2X CASH", WebBridge.AdsAvailable, doubled =>
         {
-            if (doubled) WebBridge.I.ShowRewarded(ok => { ClaimDaily(slot, ok ? 2 : 1); if (ok) WebBridge.Event("ad_daily2x"); });
+            if (doubled) Rewarded("ad_daily2x", ok => { ClaimDaily(slot, ok ? 2 : 1); });
             else ClaimDaily(slot, 1);
         });
     }
@@ -377,6 +383,7 @@ public class Game : MonoBehaviour
         UI.I.Celebrate("DAY " + (slot + 1) + " REWARD", "+" + Kit.Money(amount), slot == 6 ? "Streak complete! 2X cash for 5 minutes" : "Come back tomorrow for day " + (slot + 2), Kit.Hex("#FFC93C"));
         WebBridge.Event("daily_" + (slot + 1));
         Persist();
+        if (slot == 2) AskForReview();
         if (first)   // asked once, right after the first reward, so the reminders make sense
         {
             systemPromptUntil = Time.unscaledTime + 3f;
@@ -390,6 +397,7 @@ public class Game : MonoBehaviour
         Mobile.CancelNotifications();
         if (Save.tut < (int)TutStep.Done) return;
         if (Save.rate > 0) Mobile.Notify("register", "Your register is full!", "Your " + PlanetName + " diner made 3 hours of cash while you were away. Come collect it.", 3 * 3600);
+        NotifyComeback();
         var now = DateTime.Now;
         var at = now.Date.AddDays(Today > Save.dailyDay ? 0 : 1).AddHours(10);   // 10am on the day the next reward unlocks
         if (at < now.AddMinutes(30)) at = now.Date.AddHours(19) > now.AddMinutes(30) ? now.Date.AddHours(19) : now.Date.AddDays(1).AddHours(10);
@@ -403,7 +411,7 @@ public class Game : MonoBehaviour
     public void AddMoney(double v, bool earned, bool lumpSum = false)
     {
         Save.money = Math.Max(0, Save.money + v);
-        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; if (!lumpSum) earnedThisSecond += v; UI.I.PunchMoney(); }
+        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; if (!lumpSum) { earnedThisSecond += v; Progress(MissionType.Earn, v); } UI.I.PunchMoney(); }
         dirty = true;
     }
 
@@ -418,12 +426,7 @@ public class Game : MonoBehaviour
     {
         if (BoostLeft > 0 || !BoostReady) return;
         if (!WebBridge.AdsAvailable) { GrantBoost(90f, 300f); return; }   // no ad network: a free, rarer boost
-        WebBridge.I.ShowRewarded(ok =>
-        {
-            if (!ok) return;
-            GrantBoost(120f, 240f);
-            WebBridge.Event("ad_boost");
-        });
+        Rewarded("ad_boost", ok => { if (ok) GrantBoost(120f, 240f); });
     }
 
     void GrantBoost(float secs, float cooldown)
@@ -559,6 +562,7 @@ public class Game : MonoBehaviour
         WebBridge.Vibrate(40);
         Tutorial(TutStep.Buy);
         NavGrid.MarkDirty();
+        Progress(MissionType.Buy);
         WebBridge.Event("unlock_" + pad.Id, (int)Math.Min(int.MaxValue, pad.Cost));
         RefreshPads();
         Persist();
@@ -1154,8 +1158,9 @@ public class Game : MonoBehaviour
         else boostCooldown -= dt;
         UpdateRush(dt);
         if (offlineOwed > 0 && !UI.I.Blocking && !launching) ShowOffline();
-        if (dailyShownOn != Today && DailyReady && !UI.I.Blocking && !launching) { dailyShownOn = Today; OpenDaily(); }
+        if (dailyShownOn != Today && DailyReady && !UI.I.Blocking && !launching) { dailyShownOn = Today; if (StreakAtRisk) OfferStreakSave(); else OpenDaily(); }
         UpdateQuest();
+        UpdateDaily(dt);
 
         AdaptQuality();
         rateT += dt;
@@ -1253,6 +1258,7 @@ public class Game : MonoBehaviour
         Cam.transform.position = Player.transform.position + new Vector3(0, 30, -20);
         Sfx.I.Launch();
         UI.I.Celebrate("NEW PLANET", P.name, "New menu: " + Items.Name(P.a) + ", " + Items.Name(P.b) + " & " + Items.Name(P.c) + ". Everything earns 4x", P.rim, UI.Icon(P.a));
+        AskForReview();
     }
 
     // ======================================================================

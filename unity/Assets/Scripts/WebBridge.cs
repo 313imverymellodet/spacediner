@@ -46,6 +46,9 @@ public class WebBridge : MonoBehaviour
 #endif
     }
 
+    // Play / App Store builds: the player owns the Remove Ads pass
+    public static bool AdFree => Mobile.Native && Ads.AdFree;
+
     // Called from JS via SendMessage.
     public void OnRewarded(string ok)
     {
