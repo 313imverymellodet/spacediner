@@ -367,16 +367,16 @@ public partial class Game : MonoBehaviour
         for (int i = 0; i < 7; i++) amounts[i] = DailyAmount(i);
         UI.I.OpenDaily(slot, amounts, "+ " + Mathf.RoundToInt(DailyBoostSecs / 60) + " MIN OF 2X CASH", WebBridge.AdsAvailable, doubled =>
         {
-            if (doubled) Rewarded("ad_daily2x", ok => { ClaimDaily(slot, ok ? 2 : 1); });
-            else ClaimDaily(slot, 1);
+            if (doubled) Rewarded("ad_daily2x", ok => ClaimDaily(slot, amounts[slot] * (ok ? 2 : 1)));
+            else ClaimDaily(slot, amounts[slot]);
         });
     }
 
-    void ClaimDaily(int slot, int mult)
+    // amount: what the card showed (the income rate it came from can drop while the card or a video is up)
+    void ClaimDaily(int slot, double amount)
     {
         bool first = Save.dailyDay == 0;
         Save.dailyDay = Today; Save.dailyStreak = slot;
-        double amount = DailyAmount(slot) * mult;
         AddMoney(amount, true, true);
         if (slot == 6) BoostLeft = Mathf.Max(BoostLeft, DailyBoostSecs);
         Sfx.I.Quest();
