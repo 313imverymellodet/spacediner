@@ -28,7 +28,7 @@ public class WebBridge : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
             return SD_AdsAvailable() == 1;
 #else
-            return true;
+            return !Mobile.Native || Ads.Available || Ads.AdFree;   // phone builds: rewarded ads, or the Remove Ads pass
 #endif
         }
     }
@@ -39,10 +39,15 @@ public class WebBridge : MonoBehaviour
         Sfx.I.SetMuted(true);
 #if UNITY_WEBGL && !UNITY_EDITOR
         SD_Rewarded(gameObject.name);
+#elif (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        Ads.ShowRewarded(ok => OnRewarded(ok ? "1" : "0"));
 #else
         OnRewarded("1");
 #endif
     }
+
+    // Play / App Store builds: the player owns the Remove Ads pass
+    public static bool AdFree => Mobile.Native && Ads.AdFree;
 
     // Called from JS via SendMessage.
     public void OnRewarded(string ok)
@@ -63,6 +68,8 @@ public class WebBridge : MonoBehaviour
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         SD_Event(name, value);
+#else
+        Mobile.Event(name, value);   // the App Store and Google Play builds: Firebase Analytics
 #endif
     }
 
@@ -87,6 +94,8 @@ public class WebBridge : MonoBehaviour
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         SD_Vibrate(ms);
+#else
+        Mobile.Vibrate(ms);
 #endif
     }
 

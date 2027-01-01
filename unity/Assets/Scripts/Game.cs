@@ -31,10 +31,18 @@ public class SaveData
     public List<double> tipVals = new List<double>();
     public float boostLeft, boostCd = -1f, rushLeft;
     public float px, pz; public bool hasPos;
+    // daily reward: the local day it was last claimed (days since 2000-01-01, 0 = never) and that day's slot 0-6
+    public int dailyDay, dailyStreak, streakSaved;   // streakSaved: the day a missed day was rescued
+    // daily missions: the day they were dealt, then one entry per mission
+    public int mDay; public bool mBonus;
+    public List<int> mKind = new List<int>();
+    public List<double> mGoal = new List<double>(), mProg = new List<double>();
+    public List<bool> mClaimed = new List<bool>();
+    public int videos, offerVideos, offerDay;   // videos watched by choice, and when NO ADS was last offered
 }
 
 // SPACE DINER — build and run a burger joint on the Moon, then launch to Mars and beyond.
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
     public static Game I;
 
@@ -47,7 +55,7 @@ public class Game : MonoBehaviour
 
     static readonly Planet[] Planets =
     {
-        new Planet { name = "MOON BASE", ground = Kit.Hex("#7d8290"), ground2 = Kit.Hex("#c3c7d1"), sky = Kit.Hex("#10163a"),
+        new Planet { name = "MOON BASE", ground = Kit.Hex("#4e5470"), ground2 = Kit.Hex("#8c92ab"), sky = Kit.Hex("#10163a"),
             floorA = Kit.Hex("#e6ddcc"), floorB = Kit.Hex("#c7b89c"), line = Kit.Hex("#b3a384"), rim = Kit.Hex("#ff9a3c"), ambient = Kit.Hex("#b4bbd8"),
             a = Item.Burger, b = Item.Fries, c = Item.Soda, aName = "GRILL", bName = "FRYER", cName = "SODA" },
         new Planet { name = "MARS OUTPOST", ground = Kit.Hex("#8f3f24"), ground2 = Kit.Hex("#d9804f"), sky = Kit.Hex("#2a0e1c"),
@@ -140,6 +148,8 @@ public class Game : MonoBehaviour
         QualitySettings.shadowCascades = 1;
         QualitySettings.shadowResolution = ShadowResolution.Medium;
         QualitySettings.antiAliasing = 2;
+        Mobile.Init();   // Play build: native refresh rate, back button handled by UI
+        MelloSplash.Then(Ads.Init);   // after the studio sign (the consent and tracking prompts would cover it). Play build: AdMob rewarded + Remove Ads (the web build uses WebBridge)
 
         Load();
         var url = Application.absoluteURL;
@@ -270,9 +280,33 @@ public class Game : MonoBehaviour
             Player.Teleport(new Vector3(Mathf.Clamp(Save.px, -9f, 9f), 0, Mathf.Clamp(Save.pz, -11f, 9f)));
     }
 
-    void OnApplicationPause(bool p) { if (p) Persist(); }
-    void OnApplicationFocus(bool f) { if (!f) Persist(); }
+    void OnApplicationPause(bool p) { if (p) Leave(); else Return(); }
+    void OnApplicationFocus(bool f) { if (!f) Leave(); else if (Mobile.Native) Return(); }
     void OnApplicationQuit() => Persist();
+
+    // Leaving the app (home, app switch, a call): save now, since Android may kill a background app without warning.
+    // The Play build also pauses, and coming back after a while pays offline earnings just like a cold start.
+    bool away;
+    float systemPromptUntil;
+    void Leave()
+    {
+        Persist();
+        if (!Mobile.Native || Time.unscaledTime < systemPromptUntil) return;   // iOS's permission prompt takes focus too: that's not leaving
+        away = true;
+        ScheduleReminders();
+        if (UI.I && !Ads.Showing) UI.I.Pause();   // a rewarded video takes focus too: that's not leaving
+    }
+    void Return()
+    {
+        if (!away) return;
+        away = false;
+        Mobile.CancelNotifications();
+        OfflineEarnings();
+    }
+
+    public string ShareText() =>
+        "My diner on " + PlanetName + " makes " + Kit.Money(Math.Max(0, IncomePerMin)) + " a minute in Milky Space Diner! " +
+        (Application.platform == RuntimePlatform.IPhonePlayer ? "https://apps.apple.com/app/id6827754138" : "https://play.google.com/store/apps/details?id=com.mellovibes.spacediner");
 
     public void SavePad(string id, double paid)
     {
@@ -292,22 +326,92 @@ public class Game : MonoBehaviour
         double secs = Math.Min(away, 3 * 3600);
         double amount = Math.Floor(Save.rate * secs * 0.35);
         if (amount < 5) return false;
+        offlineOwed += amount; offlineAway += away;
+        return true;
+    }
+
+    // Opened from Update once nothing else is up: Modal would close (and lose) a daily card or an earlier welcome-back.
+    double offlineOwed, offlineAway;
+    void ShowOffline()
+    {
+        double amount = offlineOwed, away = offlineAway;
+        offlineOwed = offlineAway = 0;
         string span = away >= 3600 ? (away / 3600).ToString("0.#") + "h" : Math.Round(away / 60) + " min";
         string body = "Your diner kept cooking for " + span + ".\nYou earned " + Kit.Money(amount) + "!";
         if (WebBridge.AdsAvailable)
-            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true),
-                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => WebBridge.I.ShowRewarded(ok => { AddMoney(ok ? amount * 2 : amount, true); if (ok) WebBridge.Event("ad_offline2x"); }));
+            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true),
+                "COLLECT 2× (" + Kit.Money(amount * 2) + ")", () => Rewarded("ad_offline2x", ok => { AddMoney(ok ? amount * 2 : amount, true, true); }));
         else
-            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true));
-        return true;
+            UI.I.Confirm("WELCOME BACK!", body, "COLLECT", () => AddMoney(amount, true, true));
+    }
+
+    // ======================================================================
+    // Daily reward: a 7-day streak that pays minutes of current income (day 7 adds a 2x cash boost).
+    // Missing a day starts the streak over; after day 7 it starts again at day 1.
+    static readonly int[] DailyMinutes = { 3, 4, 5, 6, 8, 10, 15 };
+    const float DailyBoostSecs = 300f;
+    int dailyShownOn;   // the day the card last opened, so an app left in memory overnight still offers the next one
+    static int Today => (int)(DateTime.Now.Date - new DateTime(2000, 1, 1)).TotalDays;
+    bool DailyForced => Dev && Application.absoluteURL.Contains("daily=1");   // local dev builds: preview the card
+    public bool DailyReady => DailyForced || Save.tut >= (int)TutStep.Done && Today > Save.dailyDay;
+    int DailySlot => SlotOn(Today);
+    // the streak slot a claim on that day would get: the next one if the last claim was the day before, else day 1
+    int SlotOn(int day) => Save.dailyDay > 0 && (day - Save.dailyDay == 1 || day - Save.dailyDay == 2 && Save.streakSaved == day) ? (Save.dailyStreak + 1) % 7 : 0;
+
+    double DailyAmount(int slot) => Math.Round(Math.Max(60 * PlanetMult * (slot + 1), IncomePerMin * DailyMinutes[slot]));
+
+    void OpenDaily()
+    {
+        int slot = DailySlot;
+        var amounts = new double[7];
+        for (int i = 0; i < 7; i++) amounts[i] = DailyAmount(i);
+        UI.I.OpenDaily(slot, amounts, "+ " + Mathf.RoundToInt(DailyBoostSecs / 60) + " MIN OF 2X CASH", WebBridge.AdsAvailable, doubled =>
+        {
+            if (doubled) Rewarded("ad_daily2x", ok => ClaimDaily(slot, amounts[slot] * (ok ? 2 : 1)));
+            else ClaimDaily(slot, amounts[slot]);
+        });
+    }
+
+    // amount: what the card showed (the income rate it came from can drop while the card or a video is up)
+    void ClaimDaily(int slot, double amount)
+    {
+        bool first = Save.dailyDay == 0;
+        Save.dailyDay = Today; Save.dailyStreak = slot;
+        AddMoney(amount, true, true);
+        if (slot == 6) BoostLeft = Mathf.Max(BoostLeft, DailyBoostSecs);
+        Sfx.I.Quest();
+        UI.I.Celebrate("DAY " + (slot + 1) + " REWARD", "+" + Kit.Money(amount), slot == 6 ? "Streak complete! 2X cash for 5 minutes" : "Come back tomorrow for day " + (slot + 2), Kit.Hex("#FFC93C"));
+        WebBridge.Event("daily_" + (slot + 1));
+        Persist();
+        if (slot == 2) AskForReview();
+        if (first)   // asked once, right after the first reward, so the reminders make sense
+        {
+            systemPromptUntil = Time.unscaledTime + 3f;
+            Mobile.RequestNotifications();
+        }
+    }
+
+    // Local reminders: a full register when offline earnings hit their 3-hour cap, and the next daily reward.
+    void ScheduleReminders()
+    {
+        Mobile.CancelNotifications();
+        if (Save.tut < (int)TutStep.Done) return;
+        if (Save.rate > 0) Mobile.Notify("register", "Your register is full!", "Your " + PlanetName + " diner made 3 hours of cash while you were away. Come collect it.", 3 * 3600);
+        NotifyComeback();
+        var now = DateTime.Now;
+        var at = now.Date.AddDays(Today > Save.dailyDay ? 0 : 1).AddHours(10);   // 10am on the day the next reward unlocks
+        if (at < now.AddMinutes(30)) at = now.Date.AddHours(19) > now.AddMinutes(30) ? now.Date.AddHours(19) : now.Date.AddDays(1).AddHours(10);
+        int next = SlotOn(Today + (at.Date - now.Date).Days);
+        Mobile.Notify("daily", "Day " + (next + 1) + " reward is ready", next == 6 ? "Claim the big one: cash plus 5 minutes of 2X CASH." : "Keep your streak going at Milky Space Diner.", (int)(at - now).TotalSeconds);
     }
 
     // ======================================================================
     // Economy
-    public void AddMoney(double v, bool earned)
+    // lumpSum (offline pay, daily reward): counted as earned, but left out of the income rate that sizes the next payouts
+    public void AddMoney(double v, bool earned, bool lumpSum = false)
     {
         Save.money = Math.Max(0, Save.money + v);
-        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; earnedThisSecond += v; UI.I.PunchMoney(); }
+        if (earned && v > 0) { Save.lifetime += v; Save.pEarned += v; if (!lumpSum) { earnedThisSecond += v; Progress(MissionType.Earn, v); } UI.I.PunchMoney(); }
         dirty = true;
     }
 
@@ -322,12 +426,7 @@ public class Game : MonoBehaviour
     {
         if (BoostLeft > 0 || !BoostReady) return;
         if (!WebBridge.AdsAvailable) { GrantBoost(90f, 300f); return; }   // no ad network: a free, rarer boost
-        WebBridge.I.ShowRewarded(ok =>
-        {
-            if (!ok) return;
-            GrantBoost(120f, 240f);
-            WebBridge.Event("ad_boost");
-        });
+        Rewarded("ad_boost", ok => { if (ok) GrantBoost(120f, 240f); });
     }
 
     void GrantBoost(float secs, float cooldown)
@@ -463,6 +562,7 @@ public class Game : MonoBehaviour
         WebBridge.Vibrate(40);
         Tutorial(TutStep.Buy);
         NavGrid.MarkDirty();
+        Progress(MissionType.Buy);
         WebBridge.Event("unlock_" + pad.Id, (int)Math.Min(int.MaxValue, pad.Cost));
         RefreshPads();
         Persist();
@@ -912,7 +1012,7 @@ public class Game : MonoBehaviour
             double reward = cur.reward * PlanetMult;
             Save.quest++;
             Cash.Deposit(reward, Player.transform.position + Vector3.up * 3f);
-            Sfx.I.LevelUp();
+            Sfx.I.Quest();
             UI.I.Celebrate("QUEST COMPLETE", "+" + Kit.Money(reward), QuestText, Kit.Hex("#FFC93C"));
             UI.I.PunchQuest();
             WebBridge.Event("quest_" + Save.quest);
@@ -1057,7 +1157,10 @@ public class Game : MonoBehaviour
         if (BoostLeft > 0) BoostLeft = Mathf.Max(0, BoostLeft - dt);
         else boostCooldown -= dt;
         UpdateRush(dt);
+        if (offlineOwed > 0 && !UI.I.Blocking && !launching) ShowOffline();
+        if (dailyShownOn != Today && DailyReady && !UI.I.Blocking && !launching) { dailyShownOn = Today; if (StreakAtRisk) OfferStreakSave(); else OpenDaily(); }
         UpdateQuest();
+        UpdateDaily(dt);
 
         AdaptQuality();
         rateT += dt;
@@ -1096,11 +1199,18 @@ public class Game : MonoBehaviour
         if (!Player || launching) return;
         float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
         float dist = Mathf.Lerp(1.72f, 1.05f, Mathf.InverseLerp(0.46f, 1.3f, aspect));
+        // Extra-tall phones (20:9 and up) are narrower than 16:9: pull back so about as much of the diner's width
+        // stays on screen. Ground half-width = tan(fov/2) * aspect * camera distance (14.36 m per unit of dist).
+        float widthPerDist = Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * aspect * 14.36f;
+        dist = Mathf.Max(dist, Mathf.Min(4.6f / widthPerDist, 2f));
         var focus = Player.transform.position;
         // Portrait screens are narrow: stay centred on the action, drift gently toward the player.
         float follow = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(0.5f, 1.2f, aspect));
         focus.x = Mathf.Clamp(Mathf.Lerp(-2.2f, focus.x, follow), -5.5f, 5.5f);
-        focus.z = Mathf.Clamp(focus.z, -9f, 6.5f);
+        // ...but never let the player walk off the side of the screen
+        float slack = Mathf.Max(0.5f, widthPerDist * dist - 1.4f);
+        focus.x = Mathf.Clamp(focus.x, Player.transform.position.x - slack, Player.transform.position.x + slack);
+        focus.z = Mathf.Clamp(focus.z, -9f, Mathf.Lerp(3f, 6.5f, Mathf.InverseLerp(0.46f, 1f, aspect)));
         var want = focus + new Vector3(0, 11.5f, -8.6f) * dist;
         Cam.transform.position = Vector3.Lerp(Cam.transform.position, want, 1f - Mathf.Exp(-Time.deltaTime * 6f));
         Cam.transform.rotation = Quaternion.Euler(53f, 0, 0);
@@ -1146,8 +1256,9 @@ public class Game : MonoBehaviour
         launching = false;
         BuildWorld(true);
         Cam.transform.position = Player.transform.position + new Vector3(0, 30, -20);
-        Sfx.I.Unlock();
+        Sfx.I.Launch();
         UI.I.Celebrate("NEW PLANET", P.name, "New menu: " + Items.Name(P.a) + ", " + Items.Name(P.b) + " & " + Items.Name(P.c) + ". Everything earns 4x", P.rim, UI.Icon(P.a));
+        AskForReview();
     }
 
     // ======================================================================

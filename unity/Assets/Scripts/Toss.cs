@@ -149,6 +149,7 @@ public class Toss : MonoBehaviour
         }
         if (n == 0) return;
         Sfx.I.Whoosh();
+        if (hit) Game.I.Progress(MissionType.Toss);
         WebBridge.Event(hit ? "toss_hit" : "toss_miss", Mathf.RoundToInt(dist));
         if (hit)
         {

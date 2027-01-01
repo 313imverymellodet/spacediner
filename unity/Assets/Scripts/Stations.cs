@@ -145,7 +145,7 @@ public class Counter : MonoBehaviour
                         double pay = Items.BasePrice(front.Order) * front.Need * Game.I.PriceMult * (front.Vip ? 3 : 1);
                         Game.I.Cash.Deposit(pay, front.transform.position + Vector3.up);
                         Sfx.I.Register();
-                        Game.I.Save.pServed++;
+                        Game.I.Save.pServed++; Game.I.Progress(MissionType.Serve);
                         if (front.Vip) { Game.I.Save.pVip++; UI.I.FloatText(front.transform.position + Vector3.up * 2.4f, "VIP ×3!", Kit.Hex("#FFC93C"), 52); }
                         front.OnServed();
                         Game.I.Tutorial(TutStep.Serve);
@@ -241,7 +241,7 @@ public class Table : MonoBehaviour
             var t = Tips.Pop(out _);
             Fly.To(t, p.transform, new Vector3(0, 0.8f, 0), 0.25f, () => ItemPool.Release(Item.Cash, t));
             Game.I.AddMoney(share, true);
-            Game.I.Save.pTips++;
+            Game.I.Save.pTips++; Game.I.Progress(MissionType.Tip);
             Sfx.I.Coin();
             if (Tips.Empty) tipValue = 0;
         }
@@ -400,6 +400,7 @@ public class Pad : MonoBehaviour
         Zone.Progress = (float)(Paid / Cost);
         if (Tag != null) { Tag.Set(Label, Kit.Money(Math.Ceiling(Cost - Paid))); Tag.Progress = (float)(Paid / Cost); }
         if (!Zone.PlayerIn) { stay = 0; return; }
+        if (UI.I.Blocking) return;   // never spend behind the title, a card or the pause menu
         stay += Time.deltaTime;
         if (stay < 0.25f || Game.I.Money < 1) return;
 
@@ -434,6 +435,7 @@ public class Terminal : MonoBehaviour
     {
         if (Zone.PlayerIn)
         {
+            if (UI.I.Blocking) return;   // opening the panel would close a welcome-back or daily card
             stay += Time.deltaTime;
             if (stay > 0.35f && !opened) { opened = true; UI.I.OpenUpgrades(); }
         }
