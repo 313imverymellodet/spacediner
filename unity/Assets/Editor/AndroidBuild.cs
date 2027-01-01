@@ -17,7 +17,7 @@ public static class AndroidBuild
     const string Product = "Space Diner";
     const string FileName = "spacediner";
     const string Version = "1.0.1";
-    static readonly Color32 SplashBg = new Color32(16, 22, 58, 255);
+    static readonly Color32 SplashBg = new Color32(32, 38, 46, 255);
     static void PrepareScene() => DinerBuild.Setup();
 
     [MenuItem("Android/Build AAB for Google Play")]

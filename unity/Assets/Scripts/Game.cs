@@ -149,7 +149,7 @@ public partial class Game : MonoBehaviour
         QualitySettings.shadowResolution = ShadowResolution.Medium;
         QualitySettings.antiAliasing = 2;
         Mobile.Init();   // Play build: native refresh rate, back button handled by UI
-        Ads.Init();      // Play build: AdMob rewarded + Remove Ads (the web build uses WebBridge)
+        MelloSplash.Then(Ads.Init);   // after the studio sign (the consent and tracking prompts would cover it). Play build: AdMob rewarded + Remove Ads (the web build uses WebBridge)
 
         Load();
         var url = Application.absoluteURL;
